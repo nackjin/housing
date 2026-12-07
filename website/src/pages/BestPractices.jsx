@@ -339,6 +339,7 @@ const BestPractices = () => {
 
     // Only years with an actual PDF uploaded to public/pdfs get a download button.
     const casebookFiles = {
+        '2026': '2026_casebook.pdf',
         '2025': '2025_casebook.pdf',
     };
 
