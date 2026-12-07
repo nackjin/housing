@@ -2,11 +2,60 @@ import React, { useState } from 'react';
 import { Download } from 'lucide-react';
 
 const BestPractices = () => {
-    const [selectedYear, setSelectedYear] = useState('2025');
+    const [selectedYear, setSelectedYear] = useState('2026');
     const [activeTab, setActiveTab] = useState('기관부문');
 
     // Dummy data based on the extracted 2025 PDF content
     const data = {
+        '2026': {
+            '기관부문': [
+                { id: 101, award: '종합대상', name: '대전도시공사', category: '기관부문', description: '' },
+                { id: 102, award: '대상', name: '경상북도개발공사', category: '기관부문', description: '' },
+                { id: 103, award: '대상', name: '전북특별자치도', category: '기관부문', description: '' },
+                { id: 104, award: '대상', name: '광주광역시도시공사', category: '기관부문', description: '' },
+                { id: 105, award: '혁신상 (최우수)', name: '경기주택도시공사', category: '기관부문', description: '' },
+                { id: 106, award: '혁신상 (최우수)', name: '대구광역시 달서구', category: '기관부문', description: '' },
+                { id: 107, award: '혁신상 (최우수)', name: '부산도시공사', category: '기관부문', description: '' },
+                { id: 108, award: '혁신상 (최우수)', name: '대구광역시 수성구', category: '기관부문', description: '' },
+                { id: 109, award: '혁신상 (최우수)', name: '전남개발공사', category: '기관부문', description: '' },
+                { id: 110, award: '혁신상 (최우수)', name: '충청북도 청주시', category: '기관부문', description: '' },
+                { id: 111, award: '상생상 (우수)', name: '인천광역시', category: '기관부문', description: '' },
+                { id: 112, award: '상생상 (우수)', name: '부산광역시 영도구', category: '기관부문', description: '' },
+                { id: 113, award: '상생상 (우수)', name: '서울특별시 서대문구', category: '기관부문', description: '' },
+                { id: 114, award: '상생상 (우수)', name: '제주특별자치도개발공사', category: '기관부문', description: '' },
+                { id: 115, award: '상생상 (우수)', name: '한국토지주택공사 광주전남지역본부', category: '기관부문', description: '' },
+                { id: 116, award: '상생상 (우수)', name: '충청남도개발공사', category: '기관부문', description: '' },
+            ],
+            '단체부문': [
+                { id: 201, award: '종합대상', name: '사상사랑나누기', category: '단체부문', description: '' },
+                { id: 202, award: '대상', name: '성남시주거복지센터', category: '단체부문', description: '' },
+                { id: 203, award: '대상', name: '안성시주거복지센터', category: '단체부문', description: '' },
+                { id: 204, award: '대상', name: '천안시주거복지종합지원센터', category: '단체부문', description: '' },
+                { id: 205, award: '대상', name: '고양시주거복지센터', category: '단체부문', description: '' },
+                { id: 206, award: '혁신상 (최우수)', name: '고양삼송신원마을4단지', category: '단체부문', description: '' },
+                { id: 207, award: '혁신상 (최우수)', name: '광주광역시종합주거복지센터', category: '단체부문', description: '' },
+                { id: 208, award: '혁신상 (최우수)', name: '전주우정청아파트관리후생사단', category: '단체부문', description: '' },
+                { id: 209, award: '혁신상 (최우수)', name: '양산이지더원2차 그랜드파크아파트', category: '단체부문', description: '' },
+                { id: 210, award: '상생상 (우수)', name: '의정부금오9주거행복지원센터', category: '단체부문', description: '' },
+                { id: 211, award: '상생상 (우수)', name: '내포상록아파트관리사무소', category: '단체부문', description: '' },
+                { id: 212, award: '상생상 (우수)', name: '시흥장현LH18단지주거행복지원센터', category: '단체부문', description: '' },
+                { id: 213, award: '상생상 (우수)', name: '옥정천년나무16단지아파트', category: '단체부문', description: '' },
+                { id: 214, award: '상생상 (우수)', name: 'LH부용마을3단지아파트', category: '단체부문', description: '' },
+                { id: 215, award: '상생상 (우수)', name: '송도더샵그린워크1차아파트', category: '단체부문', description: '' },
+                { id: 216, award: '상생상 (우수)', name: '동두천송내3단지주거행복지원센터청주사천푸르지오 아파트', category: '단체부문', description: '' },
+            ],
+            '개인부문': [
+                { id: 301, award: '대상', name: '김홍렬 (한밭주거복지사회적협동조합 주거개선팀장)', category: '개인부문', description: '' },
+                { id: 302, award: '선도상 (최우수)', name: '김병욱 (현대아미스 관리소장)', category: '개인부문', description: '' },
+                { id: 303, award: '선도상 (최우수)', name: '김명희 (양주고읍LH13단지 관리소장)', category: '개인부문', description: '' },
+                { id: 304, award: '선도상 (최우수)', name: '김소중 (사송역우미린포레스트 회장)', category: '개인부문', description: '' },
+                { id: 305, award: '선도상 (최우수)', name: '김광수 (인천 서창꿈에그린아파트 관리소장)', category: '개인부문', description: '' },
+                { id: 306, award: '선도상 (최우수)', name: '김종선 (전주시주거복지센터 총무팀장)', category: '개인부문', description: '' },
+                { id: 307, award: '실천상 (우수)', name: '이영신 (한국건축물유지관리협회 사무총장)', category: '개인부문', description: '' },
+                { id: 308, award: '실천상 (우수)', name: '정주남 (청주시주거복지센터 센터장)', category: '개인부문', description: '' },
+                { id: 309, award: '실천상 (우수)', name: '김미숙 (경북신도시 호반베르디움1차 관리소장)', category: '개인부문', description: '' },
+            ],
+        },
         '2025': {
             '기관부문': [
                 {
@@ -288,6 +337,11 @@ const BestPractices = () => {
         }
     };
 
+    // Only years with an actual PDF uploaded to public/pdfs get a download button.
+    const casebookFiles = {
+        '2025': '2025_casebook.pdf',
+    };
+
     const years = Object.keys(data).sort((a, b) => b - a);
     const tabs = ['기관부문', '단체부문', '개인부문'];
 
@@ -318,14 +372,16 @@ const BestPractices = () => {
                         </select>
                     </div>
 
-                    <a
-                        href="/pdfs/2025_casebook.pdf"
-                        download="2025_주거복지우수사례집.pdf"
-                        className="flex items-center space-x-2 bg-primary text-white px-4 py-2 rounded-md hover:bg-primary-dark transition-colors"
-                    >
-                        <Download size={20} />
-                        <span>우수사례집 PDF 다운로드</span>
-                    </a>
+                    {casebookFiles[selectedYear] && (
+                        <a
+                            href={`/pdfs/${casebookFiles[selectedYear]}`}
+                            download={`${selectedYear}_주거복지우수사례집.pdf`}
+                            className="flex items-center space-x-2 bg-primary text-white px-4 py-2 rounded-md hover:bg-primary-dark transition-colors"
+                        >
+                            <Download size={20} />
+                            <span>우수사례집 PDF 다운로드</span>
+                        </a>
+                    )}
                 </div>
 
                 {/* Main Content Area */}
