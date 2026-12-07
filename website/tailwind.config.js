@@ -18,6 +18,20 @@ export default {
                 cardBg: '#F9FAFB',
                 cardHover: '#E5E7EB',
             },
+            keyframes: {
+                'fade-in-up': {
+                    '0%': { opacity: '0', transform: 'translateY(24px)' },
+                    '100%': { opacity: '1', transform: 'translateY(0)' },
+                },
+                kenburns: {
+                    '0%': { transform: 'scale(1)' },
+                    '100%': { transform: 'scale(1.08)' },
+                },
+            },
+            animation: {
+                'fade-in-up': 'fade-in-up 0.9s ease-out both',
+                kenburns: 'kenburns 7s ease-out both',
+            },
         },
         fontFamily: {
             sans: ['Pretendard', 'Inter', 'sans-serif'],
