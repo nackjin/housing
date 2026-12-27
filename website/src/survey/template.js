@@ -103,24 +103,16 @@ export const questionNo = (survey, q) => {
 
 export const commentNo = (survey, group = 'winner') => questionsFor(survey, group).length + 2;
 
-export const requiredIdsOf = (questions) => ({
-    winner: questions.filter((q) => q.target !== 'general').map((q) => q.id),
-    general: questions.filter((q) => q.target !== 'winner').map((q) => q.id),
-});
-
-export const surveyIdOf = (year, edition) => `${year}-${edition}`;
-
 // 저장 전 검사. 문제가 없으면 빈 배열.
 export const validateSurvey = (s) => {
     const errors = [];
     if (!s.title?.trim()) errors.push('설문명을 입력해 주세요.');
     if (!s.q1Text?.trim() || !s.commentText?.trim()) errors.push('Q1과 주관식 문항의 내용을 입력해 주세요.');
     if (s.questions.some((q) => !q.text.trim())) errors.push('내용이 비어 있는 문항이 있습니다.');
-    const ids = requiredIdsOf(s.questions);
     // 공통문항 번호가 두 유형에서 같아야 보고서의 "Q6" 표기가 한 가지로 통일된다.
     const own = (g) => s.questions.filter((q) => q.target === g).length;
     if (own('winner') !== own('general')) errors.push('수상자 전용문항과 일반 참가자 전용문항의 개수를 같게 맞춰 주세요. (공통문항 번호가 달라집니다)');
-    if (!ids.winner.length || !ids.general.length) errors.push('유형별로 문항이 1개 이상 필요합니다.');
+    if (!questionsFor(s, 'winner').length || !questionsFor(s, 'general').length) errors.push('유형별로 문항이 1개 이상 필요합니다.');
     Object.values(s.indicators).forEach((ind) => {
         const q = s.questions.find((x) => x.id === ind.questionId);
         if (!q || q.target !== 'all') errors.push(`성과지표 "${ind.name}"의 측정문항은 공통문항이어야 합니다.`);

@@ -9,7 +9,7 @@ const LOCKED = ['q1Text', 'commentText', 'questions', 'indicators'];
 const TEXTS = ['title', 'reportTitle', 'host', 'sponsor', 'audience', 'minutes', 'intro', 'purpose', 'method', 'targets'];
 const pick = (s, keys) => structuredClone(Object.fromEntries(keys.map((k) => [k, s[k] ?? DEFAULT_SURVEY[k]])));
 
-const QuestionsPanel = ({ user, survey }) => {
+const QuestionsPanel = ({ survey }) => {
     const locked = Boolean(survey.publishedAt);
     const [form, setForm] = useState(() => pick(survey, [...TEXTS, ...LOCKED]));
     const [state, setState] = useState({ busy: false, message: '', errors: [] });
@@ -47,7 +47,7 @@ const QuestionsPanel = ({ user, survey }) => {
             const changed = Object.keys(data).filter((k) => JSON.stringify(data[k]) !== JSON.stringify(survey[k]));
             const targetNote = t.winner !== old.winner || t.general !== old.general
                 ? ` (목표인원 수상자 ${old.winner}→${t.winner}, 일반 ${old.general}→${t.general})` : '';
-            if (changed.length) await updateSurvey(user, survey.id, data, `문안·목표 수정${targetNote}`);
+            if (changed.length) await updateSurvey(survey.id, data, `문안·목표 수정${targetNote}`);
             setState({ busy: false, message: '저장했습니다.', errors: [] });
         } catch (error) { setState({ busy: false, message: '', errors: [describeError(error)] }); }
     };

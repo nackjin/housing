@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Printer } from 'lucide-react';
-import { AccessError, AdminGate, btnPlain, btnPrimary, formatDay } from './ui';
+import { AdminGate, LoadError, btnPlain, btnPrimary, formatDay } from './ui';
 import { CompareTable, OptionBars, StatLine } from './Charts';
 import { useSurveyData } from './SurveyDetail';
 import { GROUPS, commentNo } from '../template.js';
-import { describeError, surveyState } from '../api';
+import { surveyState } from '../api';
 import { fmtAvg, fmtPct, summarize } from '../stats.js';
 
 const cell = 'border border-gray-400 px-2.5 py-1.5';
@@ -36,10 +36,11 @@ const QuestionResult = ({ item, stats, compare, text }) => (
     </article>
 );
 
-const Report = ({ user }) => {
+const Report = () => {
     const { surveyId } = useParams();
-    const { survey, responses, error, ready } = useSurveyData(surveyId);
-    const s = useMemo(() => (ready && survey ? summarize(survey, responses) : null), [ready, survey, responses]);
+    const { data, error } = useSurveyData(surveyId);
+    const survey = data?.survey;
+    const s = useMemo(() => (data ? summarize(data.survey, data.responses) : null), [data]);
     const printed = formatDay(new Date());
 
     useEffect(() => {
@@ -49,9 +50,7 @@ const Report = ({ user }) => {
         return () => { document.title = previous; };
     }, [survey]);
 
-    if (error) return <div className="max-w-2xl mx-auto px-4"><AccessError user={user} error={error} message={describeError(error)} /></div>;
-    if (!ready) return <p className="py-20 text-center text-gray-600">불러오는 중입니다.</p>;
-    if (!survey) return <p className="py-20 text-center">설문을 찾을 수 없습니다.</p>;
+    if (!data) return error ? <LoadError error={error} /> : <p className="py-20 text-center text-gray-600">불러오는 중입니다.</p>;
 
     const { intent, satisfaction, counts, goals, participation } = s;
     const itemOf = (ind) => s.questions.find((i) => i.question.id === ind.questionId);
@@ -163,5 +162,5 @@ const Report = ({ user }) => {
     );
 };
 
-const SurveyReport = () => <AdminGate>{(user) => <Report user={user} />}</AdminGate>;
+const SurveyReport = () => <AdminGate><Report /></AdminGate>;
 export default SurveyReport;

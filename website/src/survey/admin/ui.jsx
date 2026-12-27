@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { loginSurveyAdmin, useSurveyAdmin } from '../auth';
-import { describeError, rulesApplied } from '../api';
+import { dataExposed, describeError, loginSurveyAdmin, refreshAccount, setupSurveyAdmin, watchAccount } from '../api';
 
 export const btn = 'inline-flex items-center justify-center gap-2 min-h-[42px] px-4 rounded-lg font-semibold whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700';
 export const btnPrimary = `${btn} bg-secondary text-white hover:bg-[#00427a]`;
@@ -72,49 +71,52 @@ export const Dialog = ({ title, onClose, children }) => {
     );
 };
 
-const Login = () => {
-    const [form, setForm] = useState({ email: '', password: '' });
+const AccountForm = ({ setup }) => {
+    const [form, setForm] = useState({ id: '', password: '', code: '', again: '' });
     const [state, setState] = useState({ busy: false, error: '' });
+    const field = (key) => ({ className: input, required: true, value: form[key], onChange: (e) => setForm({ ...form, [key]: e.target.value }) });
     const submit = async (e) => {
         e.preventDefault();
+        if (setup && form.password !== form.again) { setState({ busy: false, error: '비밀번호가 서로 다릅니다.' }); return; }
         setState({ busy: true, error: '' });
-        try { await loginSurveyAdmin(form.email, form.password); } catch (error) { setState({ busy: false, error: error.message }); }
+        try { await (setup ? setupSurveyAdmin : loginSurveyAdmin)({ id: form.id, password: form.password, code: form.code }); } catch (error) { setState({ busy: false, error: describeError(error) }); }
     };
     return (
-        <form onSubmit={submit} className="max-w-md mx-auto my-16 space-y-5 px-4">
+        <form onSubmit={submit} className="max-w-md mx-auto my-16 space-y-5 px-4 break-keep">
             <div>
-                <h1 className="text-2xl font-bold text-secondary">설문 관리자 로그인</h1>
-                <p className="mt-2 text-gray-600">공식 설문자료 보호를 위해 홈페이지 관리자 계정과 별도의 계정으로 로그인합니다.</p>
+                <h1 className="text-2xl font-bold text-secondary">{setup ? '설문 관리자 계정 만들기' : '설문 관리자 로그인'}</h1>
+                <p className="mt-2 text-gray-600">{setup
+                    ? '처음 한 번만 만듭니다. 확인번호는 FTP로 서버의 api/data/setup-code.txt 파일을 열면 볼 수 있습니다.'
+                    : '공식 설문자료 보호를 위해 홈페이지 관리자 계정과 별도의 계정으로 로그인합니다.'}</p>
             </div>
-            <Field label="이메일"><input type="email" required autoComplete="username" className={input} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
-            <Field label="비밀번호"><input type="password" required autoComplete="current-password" className={input} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>
+            {setup && <Field label="확인번호"><input {...field('code')} autoComplete="off" /></Field>}
+            <Field label="아이디"><input {...field('id')} autoComplete="username" /></Field>
+            <Field label="비밀번호" hint={setup ? '10자 이상' : undefined}><input {...field('password')} type="password" minLength={setup ? 10 : undefined} autoComplete={setup ? 'new-password' : 'current-password'} /></Field>
+            {setup && <Field label="비밀번호 확인"><input {...field('again')} type="password" autoComplete="new-password" /></Field>}
             {state.error && <p role="alert" className="text-red-700">{state.error}</p>}
-            <button type="submit" disabled={state.busy} className={`${btnPrimary} w-full`}>{state.busy ? '확인하는 중' : '로그인'}</button>
+            <button type="submit" disabled={state.busy} className={`${btnPrimary} w-full`}>{state.busy ? '확인하는 중' : setup ? '계정 만들기' : '로그인'}</button>
         </form>
     );
 };
 
-const Message = ({ title, children }) => (
-    <div role="alert" className="max-w-xl mx-auto my-16 px-4 text-lg break-keep"><h1 className="text-2xl font-bold text-secondary mb-3">{title}</h1>{children}</div>
-);
-
-// 로그인했고 보안 규칙이 적용된 경우에만 children(user)를 보여준다.
-export const AdminGate = ({ children }) => {
-    const user = useSurveyAdmin();
-    const [rules, setRules] = useState({});
-    useEffect(() => {
-        if (user) rulesApplied().then((ok) => setRules({ ok })).catch((error) => setRules({ error }));
-    }, [user]);
-    if (user === null) return <Login />;
-    if (rules.error) return <Message title="연결하지 못했습니다">{describeError(rules.error)}</Message>;
-    if (rules.ok === false) return <Message title="보안 규칙이 아직 적용되지 않았습니다">지금 설문을 시작하면 응답이 외부에 공개될 수 있어 관리 화면을 열지 않았습니다. Firebase 콘솔에서 firestore.rules 내용을 게시한 뒤 다시 접속해 주세요.</Message>;
-    if (!user || !rules.ok) return <p className="py-20 text-center text-gray-600">로그인 상태를 확인하고 있습니다.</p>;
-    return children(user);
-};
-
-export const AccessError = ({ user, error, message }) => (
-    <div role="alert" className="my-10 p-5 rounded-lg bg-red-50 text-red-900">
-        <p className="font-semibold">{message}</p>
-        {error?.code === 'permission-denied' && <p className="mt-2">이 계정의 사용자 UID: <code className="select-all bg-white px-2 py-1 rounded break-all">{user.uid}</code><br />보안 규칙(firestore.rules)의 관리자 목록에 이 UID가 있어야 합니다.</p>}
+export const LoadError = ({ error }) => (
+    <div role="alert" className="max-w-xl mx-auto my-16 px-4 text-lg break-keep">
+        <h1 className="text-2xl font-bold text-secondary mb-3">자료를 불러오지 못했습니다</h1>{describeError(error)}
     </div>
 );
+
+// 설문 관리자로 로그인한 경우에만 children을 보여준다. 실제 차단은 서버가 한다.
+export const AdminGate = ({ children }) => {
+    const [account, setAccount] = useState(null);
+    const [exposed, setExposed] = useState(null);
+    const [error, setError] = useState(null);
+    useEffect(() => {
+        const stop = watchAccount(setAccount);
+        refreshAccount().then(dataExposed).then(setExposed).catch(setError);
+        return stop;
+    }, []);
+    if (error) return <LoadError error={error} />;
+    if (exposed) return <LoadError error={new Error('설문 저장 폴더(api/data)가 외부에 열려 있어 관리 화면을 잠갔습니다. api/web.config 파일이 올라갔는지 확인해 주세요.')} />;
+    if (!account || exposed === null) return <p className="py-20 text-center text-gray-600">로그인 상태를 확인하고 있습니다.</p>;
+    return account.state === 'ok' ? children : <AccountForm key={account.state} setup={account.state === 'setup'} />;
+};

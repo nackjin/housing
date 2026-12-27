@@ -1,11 +1,11 @@
 // 실행: node --test src/survey/stats.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_SURVEY, cloneSurvey, commentNo, questionNo, requiredIdsOf, validateSurvey } from './template.js';
+import { DEFAULT_SURVEY, cloneSurvey, commentNo, questionNo, questionsFor, validateSurvey } from './template.js';
 import { attainment, percent, summarize, fmtPct } from './stats.js';
 
 const make = (group, c6, c8, extra = {}) => {
-    const answers = Object.fromEntries(requiredIdsOf(DEFAULT_SURVEY.questions)[group].map((id) => [id, 3]));
+    const answers = Object.fromEntries(questionsFor(DEFAULT_SURVEY, group).map((q) => [q.id, 3]));
     return { group, answers: { ...answers, c6, c8 }, comment: '', excluded: false, ...extra };
 };
 

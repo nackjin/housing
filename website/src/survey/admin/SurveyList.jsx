@@ -1,12 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Copy, LogOut, Plus } from 'lucide-react';
-import { AccessError, AdminGate, Dialog, Field, StateBadge, btnPlain, btnPrimary, formatDay, input, td, th } from './ui';
-import { DEFAULT_SURVEY, cloneSurvey, surveyIdOf } from '../template.js';
-import { createSurvey, describeError, listSurveys, surveyState } from '../api';
-import { logoutSurveyAdmin } from '../auth';
+import { AdminGate, Dialog, Field, LoadError, StateBadge, btnPlain, btnPrimary, formatDay, input, td, th } from './ui';
+import { DEFAULT_SURVEY, cloneSurvey } from '../template.js';
+import { createSurvey, describeError, listSurveys, logoutSurveyAdmin, surveyState } from '../api';
 
-const CreateDialog = ({ user, source, onClose }) => {
+const CreateDialog = ({ source, onClose }) => {
     const navigate = useNavigate();
     const [year, setYear] = useState(source ? source.year + 1 : DEFAULT_SURVEY.year);
     const [edition, setEdition] = useState(source ? source.edition + 1 : DEFAULT_SURVEY.edition);
@@ -14,9 +13,8 @@ const CreateDialog = ({ user, source, onClose }) => {
     const submit = async (e) => {
         e.preventDefault();
         setState({ busy: true, error: '' });
-        const id = surveyIdOf(year, edition);
         try {
-            await createSurvey(user, id, cloneSurvey(source || DEFAULT_SURVEY, Number(year), Number(edition)));
+            const { id } = await createSurvey(cloneSurvey(source || DEFAULT_SURVEY, Number(year), Number(edition)));
             navigate(`/admin/survey/${id}?tab=questions`);
         } catch (error) { setState({ busy: false, error: describeError(error) }); }
     };
@@ -40,7 +38,7 @@ const CreateDialog = ({ user, source, onClose }) => {
     );
 };
 
-const List = ({ user }) => {
+const List = () => {
     const [surveys, setSurveys] = useState(null);
     const [error, setError] = useState(null);
     const [dialog, setDialog] = useState(null);
@@ -56,7 +54,7 @@ const List = ({ user }) => {
                     <button type="button" className={btnPlain} onClick={logoutSurveyAdmin}><LogOut size={18} />설문 관리자 로그아웃</button>
                 </div>
             </div>
-            {error && <AccessError user={user} error={error} message={describeError(error)} />}
+            {error && <LoadError error={error} />}
             {!surveys && !error && <p className="text-gray-600">불러오는 중입니다.</p>}
             {surveys?.length === 0 && <p className="py-14 text-center text-gray-700 bg-gray-50 rounded-lg">아직 만든 설문이 없습니다. ‘새 설문 만들기’를 누르면 2026년 제9회 설문이 기본 문항으로 준비됩니다.</p>}
             {surveys?.length > 0 && (
@@ -77,10 +75,10 @@ const List = ({ user }) => {
                     </table>
                 </div>
             )}
-            {dialog && <CreateDialog user={user} source={dialog.source} onClose={() => setDialog(null)} />}
+            {dialog && <CreateDialog source={dialog.source} onClose={() => setDialog(null)} />}
         </div>
     );
 };
 
-const SurveyList = () => <AdminGate>{(user) => <List user={user} />}</AdminGate>;
+const SurveyList = () => <AdminGate><List /></AdminGate>;
 export default SurveyList;

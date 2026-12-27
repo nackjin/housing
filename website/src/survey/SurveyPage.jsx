@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import SurveyShell, { Notice } from './SurveyShell';
 import { COMMENT_MAX, GROUP_OPTIONS, SCALES, commentNo, questionNo, questionsFor } from './template.js';
-import { describeError, fetchOpenSurvey, fetchSurvey, fetchToken, randomId, submitResponse, surveyState } from './api';
+import { describeError, fetchOpenSurveyId, fetchSurvey, randomId, submitResponse } from './api';
 
 const store = {
     get(area, key) { try { return JSON.parse(window[area].getItem(key)); } catch { return null; } },
@@ -103,9 +103,7 @@ const SurveyForm = ({ survey, token, draftKey, submit, onDone }) => {
             store.remove('sessionStorage', draftKey);
             onDone();
         } catch (e) {
-            setError(e?.code === 'permission-denied'
-                ? '응답을 저장하지 못했습니다. 설문이 마감되었거나 이미 제출된 응답일 수 있습니다. 문제가 계속되면 02-533-8910으로 연락해 주세요.'
-                : describeError(e));
+            setError(`${describeError(e)} 문제가 계속되면 02-533-8910으로 연락해 주세요.`);
             setStatus('idle');
         } finally {
             sending.current = false;
@@ -176,7 +174,7 @@ const blockedNotice = (survey, state, token, tokenId, done) => {
     if (tokenId) {
         if (survey.linkMode === 'public') return ['사용할 수 없는 참여링크입니다', '안내받으신 설문 주소로 다시 접속해 주세요.'];
         if (!token || token.revoked) return ['사용할 수 없는 참여링크입니다', '받으신 주소가 정확한지 확인해 주세요. 문의 02-533-8910'];
-        if (token.usedAt) return ['이미 응답이 완료된 참여링크입니다', '이 링크로는 한 번만 참여하실 수 있습니다. 참여해 주셔서 감사합니다.'];
+        if (token.used) return ['이미 응답이 완료된 참여링크입니다', '이 링크로는 한 번만 참여하실 수 있습니다. 참여해 주셔서 감사합니다.'];
         return null;
     }
     if (survey.linkMode === 'token') return ['개별 참여링크가 필요합니다', '문자나 메일로 받으신 참여링크를 눌러 접속해 주세요.'];
@@ -196,12 +194,11 @@ const SurveyPage = () => {
         setState({ loading: true });
         (async () => {
             try {
-                const survey = await fetchSurvey(surveyId);
-                const token = survey && tokenId ? await fetchToken(surveyId, tokenId) : null;
-                if (!cancelled) setState({ survey, token });
+                const data = await fetchSurvey(surveyId, tokenId);
+                if (!cancelled) setState(data);
             } catch (e) {
-                // 공개 전(작성중) 설문은 규칙에서 읽기가 막힌다.
-                if (!cancelled) setState(e?.code === 'permission-denied' ? { draft: true } : { error: describeError(e) });
+                if (cancelled) return;
+                setState(e.code === 'draft' ? { draft: true } : e.code === 'not-found' ? {} : { error: describeError(e) });
             }
         })();
         return () => { cancelled = true; };
@@ -229,7 +226,7 @@ const SurveyPage = () => {
     if (!survey && !draft) return <SurveyShell><Notice title="설문을 찾을 수 없습니다">주소가 정확한지 확인해 주세요.</Notice></SurveyShell>;
 
     const done = !survey?.allowSameDevice && store.get('localStorage', doneKey(surveyId));
-    const blocked = blockedNotice(survey, draft ? 'draft' : surveyState(survey), token, tokenId, done);
+    const blocked = blockedNotice(survey, draft ? 'draft' : survey.state, token, tokenId, done);
     if (blocked) return <SurveyShell survey={survey}><Notice title={blocked[0]}>{blocked[1]}</Notice></SurveyShell>;
 
     return (
@@ -252,7 +249,7 @@ const SurveyPage = () => {
 // /survey : 현재 진행 중인 설문으로 이동
 export const CurrentSurvey = () => {
     const [target, setTarget] = useState(undefined);
-    useEffect(() => { fetchOpenSurvey().then((s) => setTarget(s?.id || null)).catch(() => setTarget(null)); }, []);
+    useEffect(() => { fetchOpenSurveyId().then(setTarget).catch(() => setTarget(null)); }, []);
     if (target) return <Navigate to={`/survey/${target}`} replace />;
     return (
         <SurveyShell>

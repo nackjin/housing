@@ -5,14 +5,14 @@ import { describeError, setExcluded } from '../api';
 
 const ACTIONS = { create: '설문 생성', settings: '설정 변경', status: '상태 변경', tokens: '링크 발급', exclude: '응답 제외', restore: '제외 취소' };
 
-const ReasonDialog = ({ user, survey, target, no, onClose }) => {
+const ReasonDialog = ({ survey, target, no, onClose }) => {
     const exclude = !target.excluded;
     const [reason, setReason] = useState('');
     const [state, setState] = useState({ busy: false, error: '' });
     const submit = async (e) => {
         e.preventDefault();
         setState({ busy: true, error: '' });
-        try { await setExcluded(user, survey.id, target.id, exclude, reason.trim()); onClose(); } catch (error) { setState({ busy: false, error: describeError(error) }); }
+        try { await setExcluded(survey.id, target.id, exclude, reason.trim()); onClose(); } catch (error) { setState({ busy: false, error: describeError(error) }); }
     };
     return (
         <Dialog title={`${no}번 응답 ${exclude ? '통계에서 제외' : '제외 취소'}`} onClose={onClose}>
@@ -29,7 +29,7 @@ const ReasonDialog = ({ user, survey, target, no, onClose }) => {
     );
 };
 
-const ResponsesPanel = ({ user, survey, responses, audit }) => {
+const ResponsesPanel = ({ survey, responses, audit }) => {
     const [target, setTarget] = useState(null);
     const numbers = new Map(responses.map((r, i) => [r.id, i + 1]));
     return (
@@ -72,7 +72,7 @@ const ResponsesPanel = ({ user, survey, responses, audit }) => {
                     </table>
                 </div>
             </Section>
-            {target && <ReasonDialog user={user} survey={survey} target={target} no={numbers.get(target.id)} onClose={() => setTarget(null)} />}
+            {target && <ReasonDialog survey={survey} target={target} no={numbers.get(target.id)} onClose={() => setTarget(null)} />}
         </>
     );
 };

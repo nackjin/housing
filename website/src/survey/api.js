@@ -1,184 +1,132 @@
-import {
-    collection, deleteDoc, doc, getDoc, getDocs, limit, onSnapshot, query, runTransaction,
-    serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch,
-} from 'firebase/firestore';
-import { db } from '../firebase';
-import { requiredIdsOf } from './template.js';
+// 설문 서버(survey-api, 자체 서버의 /api 폴더)와 통신한다.
 
-const surveyRef = (sid) => doc(db, 'surveys', sid);
-const sub = (sid, name) => collection(db, 'surveys', sid, name);
+// 설문 서버는 자체 서버에만 있다. Vercel 주소나 http로 들어오면 정식 주소로 보낸다.
+const SITE = 'https://good1004.aptjob.net';
+const { hostname, protocol, pathname, search } = window.location;
+const local = hostname === 'localhost' || hostname === '127.0.0.1';
+if (hostname.endsWith('.vercel.app')) window.location.replace(SITE + pathname + search);
+else if (protocol === 'http:' && !local) window.location.replace(window.location.href.replace(/^http:/, 'https:'));
 
-const toDate = (v) => (v && typeof v.toDate === 'function' ? v.toDate() : null);
-
-const readSurvey = (snap) => {
-    const d = snap.data();
-    return { ...d, id: snap.id, startAt: toDate(d.startAt), endAt: toDate(d.endAt), publishedAt: toDate(d.publishedAt), createdAt: toDate(d.createdAt) };
+const request = async (path, body) => {
+    let res;
+    let data;
+    try {
+        res = await fetch(`/api/survey/${path}`, body === undefined ? { cache: 'no-store' } : {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+        });
+    } catch {
+        throw Object.assign(new Error('서버에 연결할 수 없습니다. 인터넷 연결을 확인해 주세요.'), { code: 'network' });
+    }
+    try { data = await res.json(); } catch {
+        // JSON이 아니면 설문 서버(/api)가 응답한 것이 아니다.
+        throw Object.assign(new Error('설문 서버가 아직 연결되지 않았습니다. 잠시 후 다시 시도해 주세요.'), { code: 'no-server' });
+    }
+    if (!res.ok) throw Object.assign(new Error(data.error), { code: data.code });
+    return data;
 };
-const readResponse = (snap) => {
-    const d = snap.data({ serverTimestamps: 'estimate' });
-    return { ...d, id: snap.id, submittedAt: toDate(d.submittedAt) };
-};
 
-// 영문·숫자 20자리 난수 (추측 불가능한 링크 번호)
+const toDate = (v) => (v ? new Date(v) : null);
+const readSurvey = (s) => ({ ...s, startAt: toDate(s.startAt), endAt: toDate(s.endAt), publishedAt: toDate(s.publishedAt), createdAt: toDate(s.createdAt) });
+const readResponse = (r) => ({ ...r, submittedAt: toDate(r.submittedAt) });
+
+export const describeError = (error) => error?.message || '알 수 없는 오류가 발생했습니다.';
+
+// 제출 한 건의 번호. 통신 오류로 다시 보내도 한 번만 저장되게 한다.
 export const randomId = () => {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
-    let out = '';
-    while (out.length < 20) {
-        for (const b of crypto.getRandomValues(new Uint8Array(32))) {
-            if (b < chars.length * 4 && out.length < 20) out += chars[b % chars.length];
-        }
-    }
-    return out;
-};
-
-// ── 응답자 화면 ──────────────────────────────────────────
-
-export const fetchSurvey = async (sid) => {
-    const snap = await getDoc(surveyRef(sid));
-    return snap.exists() ? readSurvey(snap) : null;
-};
-
-export const fetchOpenSurvey = async () => {
-    const snap = await getDocs(query(collection(db, 'surveys'), where('status', '==', 'open'), limit(10)));
-    const list = snap.docs.map(readSurvey).sort((a, b) => b.startAt - a.startAt);
-    const now = new Date();
-    return list.find((s) => surveyState(s, now) === 'open') || list[0] || null;
-};
-
-export const fetchToken = async (sid, token) => {
-    if (!/^[A-Za-z0-9]{10,40}$/.test(token)) return null;
-    const snap = await getDoc(doc(db, 'surveys', sid, 'tokens', token));
-    return snap.exists() ? snap.data() : null;
+    return Array.from(crypto.getRandomValues(new Uint32Array(20)), (n) => chars[n % chars.length]).join('');
 };
 
 // draft | upcoming | open | ended | closed
 export const surveyState = (s, now = new Date()) => {
     if (s.status !== 'open') return s.status;
     if (now < s.startAt) return 'upcoming';
-    if (now > s.endAt) return 'ended';
-    return 'open';
+    return now > s.endAt ? 'ended' : 'open';
 };
 
-const responseBody = ({ group, answers, comment, via }) => ({
-    group, answers, comment: comment.trim(), via, excluded: false, submittedAt: serverTimestamp(),
-});
+// ── 응답자 화면 ──────────────────────────────────────────
+export const fetchOpenSurveyId = async () => (await request('current')).id;
 
-export const submitResponse = async (sid, rid, { group, answers, comment, token }) => {
-    const batch = writeBatch(db);
-    batch.set(doc(db, 'surveys', sid, 'responses', token || rid), responseBody({ group, answers, comment, via: token ? 'token' : 'public' }));
-    if (token) batch.update(doc(db, 'surveys', sid, 'tokens', token), { usedAt: serverTimestamp() });
-    await batch.commit();
+export const fetchSurvey = async (sid, token) => {
+    const data = await request(`s/${encodeURIComponent(sid)}${token ? `?t=${encodeURIComponent(token)}` : ''}`);
+    return { survey: readSurvey(data.survey), token: data.token };
 };
 
-export const submitTestResponse = (sid, rid, { group, answers, comment }) =>
-    setDoc(doc(db, 'surveys', sid, 'testResponses', rid), responseBody({ group, answers, comment, via: 'public' }));
+export const submitResponse = (sid, rid, body) => request(`s/${sid}/responses`, { ...body, rid });
 
-// ── 관리자 ───────────────────────────────────────────────
+// ── 관리자 로그인 ────────────────────────────────────────
+let account; // undefined: 확인 전, { state: 'ok' | 'login' | 'setup', id }
+const accountListeners = new Set();
+const setAccount = (value) => { account = value; accountListeners.forEach((f) => f(value)); };
 
-// firestore.rules 적용 여부. 이 경로는 우리 규칙에서는 누구에게나 막혀 있으므로,
-// 읽히면 예전의 열린 규칙이 그대로라는 뜻이다(응답이 외부에 공개될 수 있음).
-export const rulesApplied = async () => {
-    try {
-        await getDoc(doc(db, 'surveys', 'rules-check', 'blocked', 'probe'));
-        return false;
-    } catch (error) {
-        if (error?.code === 'permission-denied') return true;
+export const refreshAccount = async () => setAccount(await request('admin/me'));
+export const watchAccount = (listener) => {
+    accountListeners.add(listener);
+    if (account) listener(account);
+    return () => accountListeners.delete(listener);
+};
+export const loginSurveyAdmin = async (form) => setAccount({ state: 'ok', ...await request('admin/login', form) });
+export const setupSurveyAdmin = async (form) => setAccount({ state: 'ok', ...await request('admin/setup', form) });
+export const logoutSurveyAdmin = async () => { await request('admin/logout', {}); setAccount({ state: 'login' }); };
+
+// 저장 폴더(api/data)가 웹 주소로 열려 있으면 true. 열려 있으면 관리 화면을 잠근다.
+export const dataExposed = async () => {
+    const res = await fetch('/api/data/probe.txt', { cache: 'no-store' });
+    return (await res.text()).includes('survey-data-is-exposed');
+};
+
+const admin = async (path, body) => {
+    try { return await request(`admin/${path}`, body); } catch (error) {
+        if (error.code === 'login') setAccount({ state: 'login' });
         throw error;
     }
 };
 
-const auditEntry = (user, action, detail) => ({ action, by: user.email, at: serverTimestamp(), ...detail });
+// ── 관리자 자료 ──────────────────────────────────────────
+export const listSurveys = async () =>
+    (await admin('surveys')).surveys.map(readSurvey).sort((a, b) => b.year - a.year || b.edition - a.edition);
 
-export const listSurveys = async () => {
-    const snap = await getDocs(collection(db, 'surveys'));
-    return snap.docs.map(readSurvey).sort((a, b) => b.year - a.year || b.edition - a.edition);
+export const fetchSurveyData = async (sid) => {
+    const d = await admin(`surveys/${encodeURIComponent(sid)}`);
+    return {
+        survey: readSurvey(d.survey),
+        responses: d.responses.map(readResponse),
+        testResponses: d.testResponses.map(readResponse),
+        tokens: d.tokens,
+        audit: d.audit.map((a) => ({ ...a, at: toDate(a.at) })).reverse(),
+    };
 };
 
-const watch = (ref, read, onData, onError) => onSnapshot(ref, (s) => onData(read(s)), onError);
-
-export const watchSurvey = (sid, onData, onError) =>
-    watch(surveyRef(sid), (s) => (s.exists() ? readSurvey(s) : null), onData, onError);
-
-export const watchResponses = (sid, onData, onError, test = false) =>
-    watch(sub(sid, test ? 'testResponses' : 'responses'),
-        (s) => s.docs.map(readResponse).sort((a, b) => a.submittedAt - b.submittedAt), onData, onError);
-
-export const watchTokens = (sid, onData, onError) =>
-    watch(sub(sid, 'tokens'), (s) => s.docs
-        .map((d) => ({ ...d.data(), id: d.id, createdAt: toDate(d.data().createdAt), usedAt: toDate(d.data().usedAt) }))
-        .sort((a, b) => (a.batch - b.batch) || (a.no - b.no)), onData, onError);
-
-export const watchAudit = (sid, onData, onError) =>
-    watch(sub(sid, 'audit'), (s) => s.docs
-        .map((d) => { const v = d.data({ serverTimestamps: 'estimate' }); return { ...v, id: d.id, at: toDate(v.at) }; })
-        .sort((a, b) => b.at - a.at), onData, onError);
-
-export const createSurvey = async (user, sid, data) => {
-    // 같은 연도·회차가 이미 있으면 덮어쓰지 않는다.
-    await runTransaction(db, async (tx) => {
-        if ((await tx.get(surveyRef(sid))).exists()) throw new Error('같은 연도·회차의 설문이 이미 있습니다.');
-        tx.set(surveyRef(sid), {
-            ...data, requiredIds: requiredIdsOf(data.questions), status: 'draft',
-            startAt: null, endAt: null, publishedAt: null, createdAt: serverTimestamp(),
-        });
-        tx.set(doc(sub(sid, 'audit')), auditEntry(user, 'create', { detail: data.title }));
-    });
+// 화면을 보고 있는 동안 10초마다, 그리고 자료를 바꾼 직후에 다시 불러온다.
+const changeListeners = new Set();
+export const watchSurveyData = (sid, onData, onError) => {
+    let stopped = false;
+    let latest = 0;
+    const load = async () => {
+        const turn = ++latest;
+        try {
+            const data = await fetchSurveyData(sid);
+            if (!stopped && turn === latest) onData(data);
+        } catch (error) { if (!stopped && turn === latest) onError(error); }
+    };
+    const timer = setInterval(() => { if (!document.hidden) load(); }, 10000);
+    changeListeners.add(load);
+    load();
+    return () => { stopped = true; clearInterval(timer); changeListeners.delete(load); };
 };
 
-// changes의 날짜는 Date로 넘긴다. label은 변경이력에 남는 설명.
-export const updateSurvey = async (user, sid, changes, label) => {
-    const data = { ...changes };
-    ['startAt', 'endAt'].forEach((k) => { if (data[k] instanceof Date) data[k] = Timestamp.fromDate(data[k]); });
-    if (data.questions) data.requiredIds = requiredIdsOf(data.questions);
-    const batch = writeBatch(db);
-    batch.update(surveyRef(sid), data);
-    batch.set(doc(sub(sid, 'audit')), auditEntry(user, 'settings', { detail: label }));
-    await batch.commit();
+const change = async (sid, action, body = {}) => {
+    const result = await admin(`surveys/${sid}/${action}`, body);
+    await Promise.all([...changeListeners].map((load) => load()));
+    return result;
 };
 
-export const setSurveyStatus = async (user, survey, status) => {
-    const batch = writeBatch(db);
-    const data = { status };
-    if (status === 'open' && !survey.publishedAt) data.publishedAt = serverTimestamp();
-    batch.update(surveyRef(survey.id), data);
-    batch.set(doc(sub(survey.id, 'audit')), auditEntry(user, 'status', { detail: status === 'open' ? '설문 활성화' : '설문 마감' }));
-    await batch.commit();
-};
-
-export const deleteDraft = (sid) => deleteDoc(surveyRef(sid));
-
-export const setExcluded = async (user, sid, responseId, excluded, reason) => {
-    const log = doc(sub(sid, 'audit'));
-    const batch = writeBatch(db);
-    batch.update(doc(db, 'surveys', sid, 'responses', responseId), { excluded, excludeReason: excluded ? reason : '', lastLogId: log.id });
-    batch.set(log, auditEntry(user, excluded ? 'exclude' : 'restore', { responseId, reason }));
-    await batch.commit();
-};
-
-export const createTokens = async (user, sid, group, count, startNo) => {
-    const batch = writeBatch(db);
-    const stamp = Date.now();
-    for (let i = 0; i < count; i += 1) {
-        batch.set(doc(db, 'surveys', sid, 'tokens', randomId()), {
-            group, createdAt: serverTimestamp(), usedAt: null, revoked: false, batch: stamp, no: startNo + i,
-        });
-    }
-    batch.set(doc(sub(sid, 'audit')), auditEntry(user, 'tokens', { detail: `일회용 링크 ${count}개 발급` }));
-    await batch.commit();
-};
-
-export const setTokenRevoked = (sid, token, revoked) =>
-    updateDoc(doc(db, 'surveys', sid, 'tokens', token), { revoked });
-
-export const clearTestResponses = async (sid, ids) => {
-    for (let i = 0; i < ids.length; i += 400) {
-        const batch = writeBatch(db);
-        ids.slice(i, i + 400).forEach((id) => batch.delete(doc(db, 'surveys', sid, 'testResponses', id)));
-        await batch.commit();
-    }
-};
-
-export const describeError = (error) => ({
-    'permission-denied': '권한이 없습니다. 설문 관리자 계정인지, 보안 규칙이 적용되었는지 확인해 주세요.',
-    unavailable: '서버에 연결할 수 없습니다. 인터넷 연결을 확인해 주세요.',
-}[error?.code] || error?.message || '알 수 없는 오류가 발생했습니다.');
+export const createSurvey = (data) => admin('surveys', data);
+export const updateSurvey = (sid, changes, label) => change(sid, 'update', { changes, label });
+export const setSurveyStatus = (sid, status) => change(sid, 'status', { status });
+export const deleteDraft = (sid) => admin(`surveys/${sid}/delete`, {});
+export const setExcluded = (sid, responseId, excluded, reason) => change(sid, 'exclusion', { responseId, excluded, reason });
+export const createTokens = (sid, group, count) => change(sid, 'tokens', { group, count });
+export const setTokenRevoked = (sid, id, revoked) => change(sid, 'revoke', { id, revoked });
+export const submitTestResponse = (sid, rid, body) => admin(`surveys/${sid}/test`, { ...body, rid });
+export const clearTestResponses = (sid) => change(sid, 'test-clear');

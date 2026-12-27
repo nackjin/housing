@@ -5,7 +5,7 @@ import { Ban, Copy, Download, FlaskConical, RotateCcw } from 'lucide-react';
 import { Field, Section, StateBadge, btnDanger, btnPlain, btnPrimary, fileStamp, formatDate, input, saveBlob, td, th } from './ui';
 import { GROUPS, LINK_MODES, validateSurvey } from '../template.js';
 import {
-    clearTestResponses, createTokens, deleteDraft, describeError, setSurveyStatus, setTokenRevoked, surveyState, updateSurvey, watchTokens,
+    clearTestResponses, createTokens, deleteDraft, describeError, setSurveyStatus, setTokenRevoked, surveyState, updateSurvey,
 } from '../api';
 
 const toLocal = (d) => (d ? new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '');
@@ -35,7 +35,7 @@ const ActionResult = ({ state }) => (
     </>
 );
 
-const PeriodSection = ({ user, survey }) => {
+const PeriodSection = ({ survey }) => {
     const navigate = useNavigate();
     const [start, setStart] = useState(toLocal(survey.startAt));
     const [end, setEnd] = useState(toLocal(survey.endAt));
@@ -47,7 +47,7 @@ const PeriodSection = ({ user, survey }) => {
         run(async () => {
             const [startAt, endAt] = [new Date(start), new Date(end)];
             if (!(endAt > startAt)) throw new Error('종료일시는 시작일시보다 늦어야 합니다.');
-            await updateSurvey(user, survey.id, { startAt, endAt }, `조사기간 ${formatDate(startAt)} ~ ${formatDate(endAt)}`);
+            await updateSurvey(survey.id, { startAt, endAt }, `조사기간 ${formatDate(startAt)} ~ ${formatDate(endAt)}`);
         }, '조사기간을 저장했습니다.');
     };
     const open = () => {
@@ -55,10 +55,10 @@ const PeriodSection = ({ user, survey }) => {
         run(async () => {
             const errors = validateSurvey(survey);
             if (errors.length) throw new Error(errors.join(' '));
-            await setSurveyStatus(user, survey, 'open');
+            await setSurveyStatus(survey.id, 'open');
         }, '설문을 활성화했습니다. 조사기간 동안 응답을 받습니다.');
     };
-    const close = () => { if (window.confirm('설문을 마감할까요? 마감하면 더 이상 응답을 받지 않습니다.')) run(() => setSurveyStatus(user, survey, 'closed'), '설문을 마감했습니다.'); };
+    const close = () => { if (window.confirm('설문을 마감할까요? 마감하면 더 이상 응답을 받지 않습니다.')) run(() => setSurveyStatus(survey.id, 'closed'), '설문을 마감했습니다.'); };
     const remove = () => { if (window.confirm('작성 중인 이 설문을 삭제할까요? 되돌릴 수 없습니다.')) run(async () => { await deleteDraft(survey.id); navigate('/admin/survey'); }); };
 
     return (
@@ -81,7 +81,7 @@ const PeriodSection = ({ user, survey }) => {
     );
 };
 
-const ShareSection = ({ user, survey }) => {
+const ShareSection = ({ survey }) => {
     const url = `${window.location.origin}/survey/${survey.id}`;
     const [qr, setQr] = useState('');
     const [state, run] = useAction();
@@ -102,12 +102,12 @@ const ShareSection = ({ user, survey }) => {
                         {survey.linkMode === 'token' && <p className="mt-2 text-amber-900">지금은 일회용 링크만 받도록 설정되어 있어 이 주소로는 응답할 수 없습니다.</p>}
                     </div>
                     <Field label="참여 방식">
-                        <select className={`${input} max-w-sm`} disabled={state.busy} value={survey.linkMode} onChange={(e) => { const v = e.target.value; run(() => updateSurvey(user, survey.id, { linkMode: v }, `참여 방식: ${LINK_MODES[v]}`)); }}>
+                        <select className={`${input} max-w-sm`} disabled={state.busy} value={survey.linkMode} onChange={(e) => { const v = e.target.value; run(() => updateSurvey(survey.id, { linkMode: v }, `참여 방식: ${LINK_MODES[v]}`)); }}>
                             {Object.entries(LINK_MODES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                         </select>
                     </Field>
                     <label className="flex items-start gap-3">
-                        <input type="checkbox" className="mt-1 w-5 h-5 accent-teal-700" disabled={state.busy} checked={Boolean(survey.allowSameDevice)} onChange={(e) => { const v = e.target.checked; run(() => updateSurvey(user, survey.id, { allowSameDevice: v }, `한 기기 여러 명 응답 ${v ? '허용' : '금지'}`)); }} />
+                        <input type="checkbox" className="mt-1 w-5 h-5 accent-teal-700" disabled={state.busy} checked={Boolean(survey.allowSameDevice)} onChange={(e) => { const v = e.target.checked; run(() => updateSurvey(survey.id, { allowSameDevice: v }, `한 기기 여러 명 응답 ${v ? '허용' : '금지'}`)); }} />
                         <span>한 기기에서 여러 명이 응답할 수 있게 하기<span className="block text-sm text-gray-600">행사장 태블릿처럼 기기를 돌려 쓸 때만 켜 주세요.</span></span>
                     </label>
                     <p className="text-gray-600">공용 주소의 중복응답은 같은 기기·브라우저 단위로만 막습니다. 한 사람 한 번을 확실히 지키려면 아래 일회용 링크를 쓰세요.</p>
@@ -118,20 +118,16 @@ const ShareSection = ({ user, survey }) => {
     );
 };
 
-const TokenSection = ({ user, survey }) => {
-    const [tokens, setTokens] = useState([]);
-    const [error, setError] = useState('');
+const TokenSection = ({ survey, tokens }) => {
     const [group, setGroup] = useState('winner');
     const [count, setCount] = useState(30);
     const [state, run] = useAction();
-    useEffect(() => watchTokens(survey.id, setTokens, (e) => setError(describeError(e))), [survey.id]);
 
     const link = (t) => `${window.location.origin}/survey/${survey.id}?t=${t.id}`;
-    const status = (t) => (t.usedAt ? '응답 완료' : t.revoked ? '사용 중지' : '미사용');
+    const status = (t) => (t.used ? '응답 완료' : t.revoked ? '사용 중지' : '미사용');
     const issue = (e) => {
         e.preventDefault();
-        const next = Math.max(0, ...tokens.map((t) => t.no)) + 1;
-        run(() => createTokens(user, survey.id, group, Number(count), next), `링크 ${count}개를 만들었습니다.`);
+        run(() => createTokens(survey.id, group, Number(count)), `링크 ${count}개를 만들었습니다.`);
     };
     const download = () => run(async () => {
         const { tokensToExcel } = await import('./excel.js');
@@ -150,10 +146,9 @@ const TokenSection = ({ user, survey }) => {
                 <button type="submit" className={btnPrimary} disabled={state.busy}>링크 만들기</button>
             </form>
             <ActionResult state={state} />
-            {error && <p role="alert" className="mt-3 text-red-700">{error}</p>}
             {tokens.length > 0 && (
                 <>
-                    <p className="mt-5 mb-2">총 {tokens.length}개 중 {tokens.filter((t) => t.usedAt).length}개 응답 완료</p>
+                    <p className="mt-5 mb-2">총 {tokens.length}개 중 {tokens.filter((t) => t.used).length}개 응답 완료</p>
                     <div className="max-h-96 overflow-auto border border-gray-200 rounded-lg">
                         <table className="w-full">
                             <thead className="bg-gray-50 sticky top-0"><tr><th className={th}>번호</th><th className={th}>대상</th><th className={th}>상태</th><th className={th}>링크</th></tr></thead>
@@ -161,7 +156,7 @@ const TokenSection = ({ user, survey }) => {
                                 {tokens.map((t) => (
                                     <tr key={t.id}>
                                         <td className={td}>{t.no}</td><td className={`${td} whitespace-nowrap`}>{TOKEN_GROUPS[t.group]}</td><td className={`${td} whitespace-nowrap`}>{status(t)}</td>
-                                        <td className={td}>{!t.usedAt && (
+                                        <td className={td}>{!t.used && (
                                             <span className="flex gap-2">
                                                 {!t.revoked && <CopyButton text={link(t)} label="링크 복사" />}
                                                 <button type="button" className={btnPlain} onClick={() => run(() => setTokenRevoked(survey.id, t.id, !t.revoked))}>{t.revoked ? <><RotateCcw size={16} />다시 사용</> : <><Ban size={16} />사용 중지</>}</button>
@@ -185,7 +180,7 @@ const TestSection = ({ survey, testResponses, onShowTest }) => {
             <div className="flex flex-wrap items-center gap-3">
                 <Link to={`/survey/${survey.id}/test`} className={btnPlain}><FlaskConical size={16} />테스트로 응답해 보기</Link>
                 <button type="button" className={btnPlain} disabled={!testResponses.length} onClick={onShowTest}>테스트 통계 보기 ({testResponses.length}건)</button>
-                <button type="button" className={btnDanger} disabled={!testResponses.length || state.busy} onClick={() => { if (window.confirm(`테스트 응답 ${testResponses.length}건을 삭제할까요? 공식 응답은 그대로 남습니다.`)) run(() => clearTestResponses(survey.id, testResponses.map((r) => r.id)), '테스트 응답을 삭제했습니다.'); }}>테스트 응답 삭제</button>
+                <button type="button" className={btnDanger} disabled={!testResponses.length || state.busy} onClick={() => { if (window.confirm(`테스트 응답 ${testResponses.length}건을 삭제할까요? 공식 응답은 그대로 남습니다.`)) run(() => clearTestResponses(survey.id), '테스트 응답을 삭제했습니다.'); }}>테스트 응답 삭제</button>
             </div>
             <ActionResult state={state} />
         </Section>

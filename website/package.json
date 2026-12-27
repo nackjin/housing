@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:emulator": "vite --mode emulator --port 5180",
-    "test": "node --test src/survey/stats.test.js",
+    "dev:survey-api": "node --watch ../survey-api/index.js",
+    "test": "node --test src/survey/stats.test.js ../survey-api/index.test.js",
     "build": "vite build",
     "lint": "eslint . --ext js,jsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview",
