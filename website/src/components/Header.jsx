@@ -70,6 +70,9 @@ const Header = () => {
                         <Link to="/mypage" className="hover:text-primary transition-colors">마이페이지</Link>
                     )}
                     {isAdmin && (
+                        <Link to="/admin/survey" className="hover:text-primary transition-colors">설문관리</Link>
+                    )}
+                    {isAdmin && (
                         <Link to="/admin" className="hover:text-primary transition-colors">관리자 모드</Link>
                     )}
                 </div>

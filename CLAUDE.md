@@ -43,3 +43,12 @@
 - 한국어로 짧고 구체적으로: 바꾼 것 / 확인한 것·못 한 것 / 사용자가 할 일(업로드 목록) 구분.
 - 결정이 필요하면 추천안 하나와 이유를 먼저.
 - 다음에도 필요한 결정·함정은 이 `CLAUDE.md`에 추가.
+
+## 7. 설문조사 시스템 (`website/src/survey`)
+- 주소: 참여 `/survey/2026-9`(연도-회차), 진행 중 설문 자동 이동 `/survey`, 관리 `/admin/survey`, 보고서 `/admin/survey/2026-9/report`.
+- 저장: Firestore `surveys/{연도-회차}` 아래 `responses`(공식), `testResponses`(테스트, 통계 제외), `tokens`(일회용 링크), `audit`(변경이력).
+- **권한은 `firestore.rules`가 막는다.** GitHub push로는 배포되지 않으므로, 고치면 Firebase 콘솔에 직접 게시해야 함. 규칙이 열려 있으면 관리 화면이 스스로 잠긴다(`rulesApplied`).
+- 설문 관리자는 홈페이지 관리자(Render)와 별개인 Firebase Authentication 계정. 규칙 안의 UID 목록으로 확인.
+- 공개한 설문은 문항·성과지표 목표를 바꿀 수 없고, 응답은 관리자도 수정·삭제 불가(사유를 남기고 제외만 가능). 응답 생성·수치 보정 기능은 넣지 말 것.
+- 개발·시험은 실제 DB가 아닌 에뮬레이터로: `npx firebase-tools emulators:start --only auth,firestore`(Java 21 이상) + `npm run dev:emulator`(포트 5180). 통계 계산 시험은 `npm test`.
+- 화면이 여러 파일로 나뉘어 빌드되므로 FTP 업로드 때 `assets`의 새 파일을 하나도 빠뜨리면 안 됨.
