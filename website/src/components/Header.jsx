@@ -45,6 +45,7 @@ const Header = () => {
                 { name: '보도자료', path: '/news/press' },
                 { name: '영상', path: '/news/video' },
                 { name: '갤러리', path: '/news/gallery' },
+                { name: '설문조사', path: '/survey' },
             ]
         },
 

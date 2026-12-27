@@ -94,6 +94,9 @@ const NewsPage = () => {
                                     <ChevronRight size={16} className={`opacity-0 transition-opacity ${category === cat.id ? 'opacity-100' : ''}`} />
                                 </NavLink>
                             ))}
+                            <Link to="/survey" className="px-4 py-3 rounded-md transition-all font-medium border border-transparent text-gray-600 hover:bg-gray-100 hover:text-gray-900">
+                                설문조사
+                            </Link>
                         </nav>
                     </div>
                 </aside>
